@@ -882,7 +882,10 @@ static void R_GenerateParticleVerticesJob(void* data)
 			c.b = (byte)((int)c.b * c.a / 255);
 		}
 
-		const byte p_type = (p->type & PFL_FLAG_MASK);
+		byte p_type = (p->type & PFL_FLAG_MASK);
+		if (p_type >= NUM_PARTICLE_TYPES)
+			p_type = 0;
+
 		const float cr = (float)c.r / 255.0f;
 		const float cg = (float)c.g / 255.0f;
 		const float cb = (float)c.b / 255.0f;
@@ -894,29 +897,29 @@ static void R_GenerateParticleVerticesJob(void* data)
 
 		// Generate 2 triangles (6 vertices) for this particle.
 		// Triangle 1: top-left, top-right, bottom-right
-		v[0]=p->origin[0]+p_up[0]; v[1]=p->origin[1]+p_up[1]; v[2]=p->origin[2]+p_up[2];
-		v[3]=s0; v[4]=t0; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+		v[0] = p->origin[0] + p_up[0]; v[1] = p->origin[1] + p_up[1]; v[2] = p->origin[2] + p_up[2];
+		v[3] = s0; v[4] = t0; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 		v += 9;
 
-		v[0]=p->origin[0]+p_right[0]; v[1]=p->origin[1]+p_right[1]; v[2]=p->origin[2]+p_right[2];
-		v[3]=s1; v[4]=t0; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+		v[0] = p->origin[0] + p_right[0]; v[1] = p->origin[1] + p_right[1]; v[2] = p->origin[2] + p_right[2];
+		v[3] = s1; v[4] = t0; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 		v += 9;
 
-		v[0]=p->origin[0]-p_up[0]; v[1]=p->origin[1]-p_up[1]; v[2]=p->origin[2]-p_up[2];
-		v[3]=s1; v[4]=t1; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+		v[0] = p->origin[0] - p_up[0]; v[1] = p->origin[1] - p_up[1]; v[2] = p->origin[2] - p_up[2];
+		v[3] = s1; v[4] = t1; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 		v += 9;
 
 		// Triangle 2: top-left, bottom-right, bottom-left
-		v[0]=p->origin[0]+p_up[0]; v[1]=p->origin[1]+p_up[1]; v[2]=p->origin[2]+p_up[2];
-		v[3]=s0; v[4]=t0; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+		v[0] = p->origin[0] + p_up[0]; v[1] = p->origin[1] + p_up[1]; v[2] = p->origin[2] + p_up[2];
+		v[3] = s0; v[4] = t0; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 		v += 9;
 
-		v[0]=p->origin[0]-p_up[0]; v[1]=p->origin[1]-p_up[1]; v[2]=p->origin[2]-p_up[2];
-		v[3]=s1; v[4]=t1; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+		v[0] = p->origin[0] - p_up[0]; v[1] = p->origin[1] - p_up[1]; v[2] = p->origin[2] - p_up[2];
+		v[3] = s1; v[4] = t1; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 		v += 9;
 
-		v[0]=p->origin[0]-p_right[0]; v[1]=p->origin[1]-p_right[1]; v[2]=p->origin[2]-p_right[2];
-		v[3]=s0; v[4]=t1; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+		v[0] = p->origin[0] - p_right[0]; v[1] = p->origin[1] - p_right[1]; v[2] = p->origin[2] - p_right[2];
+		v[3] = s0; v[4] = t1; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 		v += 9;
 	}
 }
@@ -941,9 +944,9 @@ static void R_DrawParticles(const int num_particles, const particle_t* particles
 
 	// Allocate batch buffer: 6 vertices per particle (2 triangles), 9 floats per vertex.
 	// Maximum safe stack allocation - use heap for large batches.
-	#define MAX_STACK_PARTICLES 512
-	#define PARTICLE_VERTEX_COUNT 6
-	#define PARTICLE_FLOATS_PER_VERTEX 9
+#define MAX_STACK_PARTICLES 512
+#define PARTICLE_VERTEX_COUNT 6
+#define PARTICLE_FLOATS_PER_VERTEX 9
 
 	float stack_buffer[MAX_STACK_PARTICLES * PARTICLE_VERTEX_COUNT * PARTICLE_FLOATS_PER_VERTEX];
 	float* batch_verts = stack_buffer;
@@ -963,8 +966,11 @@ static void R_DrawParticles(const int num_particles, const particle_t* particles
 	{
 		// Distribute particles across worker threads.
 		const int particles_per_job = (num_particles + num_threads - 1) / num_threads;
-		particle_job_data_t* job_data = (particle_job_data_t*)malloc(num_threads * sizeof(particle_job_data_t));
+		particle_job_data_t* job_data = (particle_job_data_t*)calloc(num_threads, sizeof(particle_job_data_t));
 		job_handle_t* job_handles = (job_handle_t*)malloc(num_threads * sizeof(job_handle_t));
+
+		for (int t = 0; t < num_threads; t++)
+			job_handles[t].job_id = -1;
 
 		for (int t = 0; t < num_threads; t++)
 		{
@@ -1020,7 +1026,10 @@ static void R_DrawParticles(const int num_particles, const particle_t* particles
 				c.b = (byte)((int)c.b * c.a / 255);
 			}
 
-			const byte p_type = (p->type & PFL_FLAG_MASK);
+			byte p_type = (p->type & PFL_FLAG_MASK);
+			if (p_type >= NUM_PARTICLE_TYPES)
+				p_type = 0;
+
 			const float cr = (float)c.r / 255.0f;
 			const float cg = (float)c.g / 255.0f;
 			const float cb = (float)c.b / 255.0f;
@@ -1032,29 +1041,29 @@ static void R_DrawParticles(const int num_particles, const particle_t* particles
 
 			// Generate 2 triangles (6 vertices) for this particle.
 			// Triangle 1: top-left, top-right, bottom-right
-			v[0]=p->origin[0]+p_up[0]; v[1]=p->origin[1]+p_up[1]; v[2]=p->origin[2]+p_up[2];
-			v[3]=s0; v[4]=t0; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+			v[0] = p->origin[0] + p_up[0]; v[1] = p->origin[1] + p_up[1]; v[2] = p->origin[2] + p_up[2];
+			v[3] = s0; v[4] = t0; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 			v += 9;
 
-			v[0]=p->origin[0]+p_right[0]; v[1]=p->origin[1]+p_right[1]; v[2]=p->origin[2]+p_right[2];
-			v[3]=s1; v[4]=t0; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+			v[0] = p->origin[0] + p_right[0]; v[1] = p->origin[1] + p_right[1]; v[2] = p->origin[2] + p_right[2];
+			v[3] = s1; v[4] = t0; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 			v += 9;
 
-			v[0]=p->origin[0]-p_up[0]; v[1]=p->origin[1]-p_up[1]; v[2]=p->origin[2]-p_up[2];
-			v[3]=s1; v[4]=t1; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+			v[0] = p->origin[0] - p_up[0]; v[1] = p->origin[1] - p_up[1]; v[2] = p->origin[2] - p_up[2];
+			v[3] = s1; v[4] = t1; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 			v += 9;
 
 			// Triangle 2: top-left, bottom-right, bottom-left
-			v[0]=p->origin[0]+p_up[0]; v[1]=p->origin[1]+p_up[1]; v[2]=p->origin[2]+p_up[2];
-			v[3]=s0; v[4]=t0; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+			v[0] = p->origin[0] + p_up[0]; v[1] = p->origin[1] + p_up[1]; v[2] = p->origin[2] + p_up[2];
+			v[3] = s0; v[4] = t0; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 			v += 9;
 
-			v[0]=p->origin[0]-p_up[0]; v[1]=p->origin[1]-p_up[1]; v[2]=p->origin[2]-p_up[2];
-			v[3]=s1; v[4]=t1; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+			v[0] = p->origin[0] - p_up[0]; v[1] = p->origin[1] - p_up[1]; v[2] = p->origin[2] - p_up[2];
+			v[3] = s1; v[4] = t1; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 			v += 9;
 
-			v[0]=p->origin[0]-p_right[0]; v[1]=p->origin[1]-p_right[1]; v[2]=p->origin[2]-p_right[2];
-			v[3]=s0; v[4]=t1; v[5]=cr; v[6]=cg; v[7]=cb; v[8]=ca;
+			v[0] = p->origin[0] - p_right[0]; v[1] = p->origin[1] - p_right[1]; v[2] = p->origin[2] - p_right[2];
+			v[3] = s0; v[4] = t1; v[5] = cr; v[6] = cg; v[7] = cb; v[8] = ca;
 			v += 9;
 		}
 	}
